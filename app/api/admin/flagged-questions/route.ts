@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { verifyAdminRequest } from "@/lib/adminAuth";
+import { getAdminFromSession } from "@/lib/adminAuth";
 import { connectToDatabase } from "@/lib/mongodb";
 import FlaggedQuestion from "@/models/FlaggedQuestion";
 
 export async function GET(request: Request) {
   try {
-    const admin = await verifyAdminRequest(request as any);
+    const admin = await getAdminFromSession();
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized admin" }, { status: 401 });
     }

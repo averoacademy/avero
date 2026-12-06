@@ -6,9 +6,15 @@ import Course from "@/models/Course";
 import Payment from "@/models/Payment";
 
 import FlaggedQuestion from "@/models/FlaggedQuestion";
+import { getAdminFromSession } from "@/lib/adminAuth";
 
 export async function GET() {
   try {
+    const admin = await getAdminFromSession();
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     await connectToDatabase();
 
     const now = new Date();

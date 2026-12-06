@@ -4,9 +4,15 @@ import ExamAttempt from "@/models/ExamAttempt";
 import User from "@/models/User";
 import Course from "@/models/Course";
 import Category from "@/models/Category";
+import { getAdminFromSession } from "@/lib/adminAuth";
 
 export async function GET() {
   try {
+    const admin = await getAdminFromSession();
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     await connectToDatabase();
 
     // Query aggregated metrics and recent attempts efficiently without loading all answers into memory

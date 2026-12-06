@@ -3,6 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import { getUserFromSession } from "@/lib/userAuth";
 import Course from "@/models/Course";
 import Category from "@/models/Category";
+import { escapeRegex } from "@/lib/security";
 
 export async function GET(request: Request) {
   try {
@@ -21,9 +22,10 @@ export async function GET(request: Request) {
     const query: any = { status: "Published" };
 
     if (search) {
+      const safeSearch = escapeRegex(search);
       query.$or = [
-        { title: { $regex: search, $options: "i" } },
-        { description: { $regex: search, $options: "i" } },
+        { title: { $regex: safeSearch, $options: "i" } },
+        { description: { $regex: safeSearch, $options: "i" } },
       ];
     }
 

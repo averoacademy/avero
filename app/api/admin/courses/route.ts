@@ -3,9 +3,16 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Course from "@/models/Course";
 import Category from "@/models/Category";
 import { sanitizeQuestions } from "@/lib/questionUtils";
+import { getAdminFromSession } from "@/lib/adminAuth";
+import { escapeRegex } from "@/lib/security";
 
 export async function GET(request: Request) {
   try {
+    const admin = await getAdminFromSession();
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search") || "";
     const categoryId = searchParams.get("categoryId") || "all";
@@ -17,9 +24,10 @@ export async function GET(request: Request) {
     const query: any = {};
 
     if (search) {
+      const safeSearch = escapeRegex(search);
       query.$or = [
-        { title: { $regex: search, $options: "i" } },
-        { description: { $regex: search, $options: "i" } },
+        { title: { $regex: safeSearch, $options: "i" } },
+        { description: { $regex: safeSearch, $options: "i" } },
       ];
     }
 
@@ -47,6 +55,11 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const admin = await getAdminFromSession();
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await request.json();
     const {
       title,

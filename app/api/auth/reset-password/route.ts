@@ -3,9 +3,17 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { connectToDatabase } from "@/lib/mongodb";
 import User from "@/models/User";
+import { getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rateLimit";
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const ipLimit = checkRateLimit(ip, { namespace: "reset-pw-ip", limit: 10, windowMs: 15 * 60 * 1000 });
+    if (!ipLimit.allowed) {
+      return rateLimitExceededResponse(ipLimit.retryAfterSeconds);
+    }
+
     const body = await request.json();
     const { token, newPassword } = body;
 
@@ -40,10 +48,11 @@ export async function POST(request: Request) {
       );
     }
 
-    // Hash new password and update user
+    // Hash new password, clear reset token, and invalidate active sessions
     user.passwordHash = await bcrypt.hash(newPassword, 10);
     user.resetPasswordToken = undefined;
     user.resetPasswordExpires = undefined;
+    user.currentSessionId = crypto.randomUUID();
     await user.save();
 
     return NextResponse.json({

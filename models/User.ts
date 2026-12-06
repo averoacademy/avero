@@ -3,6 +3,7 @@ import mongoose, { Schema, Document, Model } from "mongoose";
 export interface IUser extends Document {
   fullName: string;
   email: string;
+  canonicalEmail?: string;
   role: "student" | "educator" | "admin";
   passwordHash?: string;
   resetPasswordToken?: string;
@@ -49,6 +50,12 @@ const UserSchema: Schema<IUser> = new Schema(
       unique: true,
       lowercase: true,
       trim: true,
+    },
+    canonicalEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      index: true,
     },
     role: {
       type: String,

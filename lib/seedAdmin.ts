@@ -5,36 +5,30 @@ import User from "@/models/User";
 export async function ensureAdminUserExists() {
   try {
     await connectToDatabase();
-    const adminEmail = "admin@avero.academy";
-    
-    let admin = await User.findOne({ email: adminEmail }).select("+passwordHash");
-
-    if (!admin) {
-      const hashedPassword = await bcrypt.hash("averoadmin123", 10);
-      admin = await User.create({
-        fullName: "Avero Superadmin",
-        email: adminEmail,
-        role: "admin",
-        passwordHash: hashedPassword,
-        isOnboarded: true,
-        isSuspended: false,
-      });
-      console.log("✅ Superadmin seeded successfully: admin@avero.academy");
-    } else {
-      let updated = false;
-      if (admin.role !== "admin") {
-        admin.role = "admin";
-        updated = true;
-      }
-      if (!admin.passwordHash) {
-        admin.passwordHash = await bcrypt.hash("averoadmin123", 10);
-        updated = true;
-      }
-      if (updated) {
-        await admin.save();
-        console.log("✅ Updated superadmin credentials/role.");
-      }
+    const existingAdmin = await User.findOne({ role: "admin" }).select("_id");
+    if (existingAdmin) {
+      return existingAdmin;
     }
+
+    const seedPassword = process.env.ADMIN_SEED_PASSWORD;
+    if (!seedPassword) {
+      console.warn("No admin user exists and ADMIN_SEED_PASSWORD is not set; skipping admin seed.");
+      return null;
+    }
+
+    const adminEmail = (process.env.ADMIN_SEED_EMAIL || "admin@avero.academy").toLowerCase().trim();
+    const hashedPassword = await bcrypt.hash(seedPassword, 12);
+
+    const admin = await User.create({
+      fullName: "Avero Superadmin",
+      email: adminEmail,
+      canonicalEmail: adminEmail,
+      role: "admin",
+      passwordHash: hashedPassword,
+      isOnboarded: true,
+      isSuspended: false,
+    });
+    console.log(`✅ Superadmin seeded successfully: ${adminEmail}`);
     return admin;
   } catch (error) {
     console.error("Error seeding admin user:", error);

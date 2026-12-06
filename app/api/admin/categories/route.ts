@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import Category from "@/models/Category";
+import { getAdminFromSession } from "@/lib/adminAuth";
 
 export async function GET() {
   try {
+    const admin = await getAdminFromSession();
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     await connectToDatabase();
     const categories = await Category.find().sort({ order: 1, createdAt: -1 });
     return NextResponse.json({ success: true, categories });
@@ -14,6 +20,11 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const admin = await getAdminFromSession();
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await request.json();
     const { name, slug, subcategories, description, icon, order, isActive } = body;
 

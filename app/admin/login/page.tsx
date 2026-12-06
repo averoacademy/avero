@@ -3,11 +3,12 @@
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Mail, ShieldAlert, CheckCircle2, ArrowRight, Loader2 } from "lucide-react";
+import { sanitizeRedirectPath } from "@/lib/security";
 
 function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const from = searchParams.get("from") || "/admin";
+  const from = sanitizeRedirectPath(searchParams.get("from"), "/admin");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

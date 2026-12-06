@@ -5,48 +5,63 @@ import User from "@/models/User";
 import { signUserToken, USER_COOKIE_NAME } from "@/lib/userAuth";
 import { isProUser } from "@/lib/subscription";
 import { getAndUpdateUserStreak } from "@/lib/streak";
+import { getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rateLimit";
 
 export async function POST(request: Request) {
   const t0 = performance.now();
   try {
+    const ip = getClientIp(request);
+    const ipLimit = checkRateLimit(ip, { namespace: "login-ip", limit: 20, windowMs: 15 * 60 * 1000 });
+    if (!ipLimit.allowed) {
+      return rateLimitExceededResponse(ipLimit.retryAfterSeconds);
+    }
+
     const body = await request.json();
     const { email, password } = body;
     console.log(`⏱️ [LOGIN START] POST /api/login for: ${email || "unknown"}`);
 
-    if (!email) {
+    if (!email || !password) {
       return NextResponse.json(
-        { error: "Email address is required." },
+        { error: "Email address and password are required." },
         { status: 400 }
       );
     }
 
     await connectToDatabase();
-    const normalizedEmail = email.toLowerCase().trim();
-    let user = await User.findOne({ email: normalizedEmail }).select("+passwordHash");
+    const normalizedEmail = String(email).toLowerCase().trim();
 
-    if (!user) {
+    const accountLimit = checkRateLimit(`${ip}:${normalizedEmail}`, {
+      namespace: "login-account",
+      limit: 10,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!accountLimit.allowed) {
+      return rateLimitExceededResponse(accountLimit.retryAfterSeconds);
+    }
+
+    const user = await User.findOne({ email: normalizedEmail }).select("+passwordHash");
+
+    if (!user || !user.passwordHash) {
       return NextResponse.json(
-        { error: "No account found with this email. Please sign up first." },
-        { status: 404 }
+        { error: "Invalid email or password. Please try again." },
+        { status: 401 }
       );
     }
 
-    if (user.passwordHash) {
-      if (!password) {
-        return NextResponse.json(
-          { error: "Password is required for this account." },
-          { status: 400 }
-        );
-      }
-      const isMatch = await bcrypt.compare(password, user.passwordHash);
-      if (!isMatch) {
-        return NextResponse.json(
-          { error: "Invalid email or password. Please try again." },
-          { status: 401 }
-        );
-      }
-    } else if (password && password.trim().length > 0) {
-      user.passwordHash = await bcrypt.hash(password, 10);
+    if (user.isSuspended) {
+      return NextResponse.json(
+        { error: "This account has been suspended. Please contact support." },
+        { status: 403 }
+      );
+    }
+
+    const isMatch = await bcrypt.compare(password, user.passwordHash);
+    if (!isMatch) {
+      return NextResponse.json(
+        { error: "Invalid email or password. Please try again." },
+        { status: 401 }
+      );
     }
 
     const sessionId = crypto.randomUUID();
@@ -90,6 +105,7 @@ export async function POST(request: Request) {
       name: USER_COOKIE_NAME,
       value: token,
       httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
       path: "/",
       sameSite: "lax",
       maxAge: 7 * 24 * 60 * 60,

@@ -46,8 +46,9 @@ export async function PUT(request: Request) {
       }
     }
 
-    // Hash and update to new password
+    // Hash and update to new password, rotating session ID
     user.passwordHash = await bcrypt.hash(newPassword, 10);
+    user.currentSessionId = crypto.randomUUID();
     await user.save();
 
     return NextResponse.json({

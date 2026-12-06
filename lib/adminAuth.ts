@@ -4,7 +4,13 @@ import { NextRequest } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import User, { IUser } from "@/models/User";
 
-const JWT_SECRET = process.env.JWT_SECRET || "avero_admin_secret_key_fallback";
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error("JWT_SECRET environment variable is not configured.");
+  }
+  return secret;
+}
 export const ADMIN_COOKIE_NAME = "avero_admin_token";
 
 export interface IAdminJwtPayload {
@@ -15,13 +21,13 @@ export interface IAdminJwtPayload {
 }
 
 export function signAdminToken(payload: IAdminJwtPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: "7d" });
 }
 
 export function verifyAdminToken(token: string): IAdminJwtPayload | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as IAdminJwtPayload;
-  } catch (err) {
+    return jwt.verify(token, getJwtSecret()) as IAdminJwtPayload;
+  } catch {
     return null;
   }
 }
@@ -40,7 +46,7 @@ export async function getAdminFromSession(): Promise<IUser | null> {
     if (!admin || admin.role !== "admin" || admin.isSuspended) return null;
 
     // Enforce 1 active device session per admin account
-    if (admin.currentSessionId && decoded.sessionId && decoded.sessionId !== admin.currentSessionId) {
+    if (admin.currentSessionId && decoded.sessionId !== admin.currentSessionId) {
       return null;
     }
 

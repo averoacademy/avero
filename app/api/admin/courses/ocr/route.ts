@@ -3,6 +3,8 @@ import { GoogleGenAI } from "@google/genai";
 import OpenAI from "openai";
 import mammoth from "mammoth";
 import { getDocumentProxy, extractText } from "unpdf";
+import { getAdminFromSession } from "@/lib/adminAuth";
+import { isSafeExternalUrl } from "@/lib/security";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -157,6 +159,11 @@ async function generateOpenAIContentWithFallback(openai: OpenAI, messages: any[]
 export async function POST(request: Request) {
   let providerName = "AI";
   try {
+    const admin = await getAdminFromSession();
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await request.json();
     const { documentUrl, fileName, rawText, fileType, isPractical, practicalTitle, provider = "gemini" } = body;
     providerName = provider === "openai" ? "ChatGPT (OpenAI)" : "Google Gemini";
@@ -164,6 +171,13 @@ export async function POST(request: Request) {
     if (!documentUrl && !rawText) {
       return NextResponse.json(
         { error: "Please provide a document URL or text to process." },
+        { status: 400 }
+      );
+    }
+
+    if (documentUrl && !isSafeExternalUrl(documentUrl)) {
+      return NextResponse.json(
+        { error: "Invalid document URL. Only public HTTPS URLs are permitted." },
         { status: 400 }
       );
     }

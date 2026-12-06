@@ -4,9 +4,17 @@ import { connectToDatabase } from "@/lib/mongodb";
 import User from "@/models/User";
 import { signAdminToken, ADMIN_COOKIE_NAME } from "@/lib/adminAuth";
 import { ensureAdminUserExists } from "@/lib/seedAdmin";
+import { getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rateLimit";
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const ipLimit = checkRateLimit(ip, { namespace: "admin-login-ip", limit: 10, windowMs: 15 * 60 * 1000 });
+    if (!ipLimit.allowed) {
+      return rateLimitExceededResponse(ipLimit.retryAfterSeconds);
+    }
+
     const body = await request.json();
     const { email, password } = body;
 
@@ -17,11 +25,20 @@ export async function POST(request: Request) {
       );
     }
 
+    const normalizedEmail = String(email).toLowerCase().trim();
+    const accountLimit = checkRateLimit(`${ip}:${normalizedEmail}`, {
+      namespace: "admin-login-account",
+      limit: 5,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!accountLimit.allowed) {
+      return rateLimitExceededResponse(accountLimit.retryAfterSeconds);
+    }
+
     // Ensure superadmin account exists
     await ensureAdminUserExists();
     await connectToDatabase();
 
-    const normalizedEmail = email.toLowerCase().trim();
     const user = await User.findOne({ email: normalizedEmail }).select("+passwordHash");
 
     if (!user || user.role !== "admin") {

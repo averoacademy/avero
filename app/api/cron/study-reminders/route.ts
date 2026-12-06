@@ -10,8 +10,8 @@ export async function GET(request: Request) {
     const authHeader = request.headers.get("authorization");
     const cronSecret = process.env.CRON_SECRET;
 
-    // Verify secret if CRON_SECRET is configured in environment
-    if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+    // Require CRON_SECRET to be configured and matched
+    if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
       return NextResponse.json({ error: "Unauthorized cron trigger." }, { status: 401 });
     }
 
@@ -194,11 +194,9 @@ export async function GET(request: Request) {
       timestamp: now.toISOString(),
       activeUsersCount: users.length,
       dispatchedEmailCount: dispatchedEmail.length,
-      dispatchedEmails: dispatchedEmail,
       dispatchedPushCount: dispatchedPush.length,
-      dispatchedPush,
-      expiringSoonEmailsSent,
-      expiredEmailsSent,
+      expiringSoonEmailsSentCount: expiringSoonEmailsSent.length,
+      expiredEmailsSentCount: expiredEmailsSent.length,
     });
   } catch (error: any) {
     console.error("Cron study-reminders error:", error);

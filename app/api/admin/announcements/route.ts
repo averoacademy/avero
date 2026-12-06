@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import Announcement from "@/models/Announcement";
+import { getAdminFromSession } from "@/lib/adminAuth";
 
 export async function GET() {
   try {
+    const admin = await getAdminFromSession();
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     await connectToDatabase();
     const announcements = await Announcement.find().sort({ createdAt: -1 });
     return NextResponse.json({ success: true, announcements });
@@ -14,6 +20,11 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const admin = await getAdminFromSession();
+    if (!admin) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await request.json();
     const { title, message, type, targetRole, isActive } = body;
 

@@ -3,9 +3,17 @@ import crypto from "crypto";
 import { connectToDatabase } from "@/lib/mongodb";
 import User from "@/models/User";
 import { sendPasswordResetEmail } from "@/lib/email";
+import { canonicalizeEmail, getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rateLimit";
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const ipLimit = checkRateLimit(ip, { namespace: "forgot-pw-ip", limit: 5, windowMs: 15 * 60 * 1000 });
+    if (!ipLimit.allowed) {
+      return rateLimitExceededResponse(ipLimit.retryAfterSeconds);
+    }
+
     const body = await request.json();
     const { email } = body;
 
@@ -16,8 +24,18 @@ export async function POST(request: Request) {
       );
     }
 
+    const normalizedEmail = String(email).toLowerCase().trim();
+    const canonical = canonicalizeEmail(normalizedEmail);
+    const emailLimit = checkRateLimit(canonical, {
+      namespace: "forgot-pw-email",
+      limit: 3,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!emailLimit.allowed) {
+      return rateLimitExceededResponse(emailLimit.retryAfterSeconds);
+    }
+
     await connectToDatabase();
-    const normalizedEmail = email.toLowerCase().trim();
     const user = await User.findOne({ email: normalizedEmail });
 
     // To prevent user enumeration, return success even if user doesn't exist
@@ -39,9 +57,9 @@ export async function POST(request: Request) {
     user.resetPasswordExpires = tokenExpires;
     await user.save();
 
-    // Construct reset URL
-    const origin = request.headers.get("origin") || "http://localhost:3000";
-    const resetUrl = `${origin}/reset-password?token=${unhashedToken}`;
+    // Construct reset URL from trusted server-side app URL (prevents Origin/Host header poisoning)
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/+$/, "");
+    const resetUrl = `${appUrl}/reset-password?token=${unhashedToken}`;
 
     // Send email
     let emailResult = null;

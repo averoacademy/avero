@@ -4,12 +4,22 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Setting from "@/models/Setting";
 import Payment from "@/models/Payment";
 import { initializePaystackTransaction } from "@/lib/paystack";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rateLimit";
 
 export async function POST(request: Request) {
   try {
     const user = await getUserFromSession();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const limit = checkRateLimit(user._id.toString(), {
+      namespace: "paystack-init",
+      limit: 10,
+      windowMs: 60 * 1000,
+    });
+    if (!limit.allowed) {
+      return rateLimitExceededResponse(limit.retryAfterSeconds);
     }
 
     const body = await request.json();

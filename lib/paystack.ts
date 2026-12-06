@@ -1,7 +1,14 @@
 import crypto from "crypto";
 
-const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || "sk_test_fallback_key";
 const PAYSTACK_BASE_URL = "https://api.paystack.co";
+
+function getPaystackSecretKey(): string {
+  const key = process.env.PAYSTACK_SECRET_KEY;
+  if (!key) {
+    throw new Error("PAYSTACK_SECRET_KEY environment variable is not configured.");
+  }
+  return key;
+}
 
 export interface InitializeTransactionParams {
   email: string;
@@ -15,7 +22,7 @@ export async function initializePaystackTransaction(params: InitializeTransactio
   const response = await fetch(`${PAYSTACK_BASE_URL}/transaction/initialize`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`,
+      Authorization: `Bearer ${getPaystackSecretKey()}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
@@ -43,7 +50,7 @@ export async function verifyPaystackTransaction(reference: string) {
   const response = await fetch(`${PAYSTACK_BASE_URL}/transaction/verify/${encodeURIComponent(reference)}`, {
     method: "GET",
     headers: {
-      Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`,
+      Authorization: `Bearer ${getPaystackSecretKey()}`,
     },
   });
 
@@ -67,9 +74,17 @@ export async function verifyPaystackTransaction(reference: string) {
 
 export function verifyPaystackWebhookSignature(signature: string, rawBody: string): boolean {
   if (!signature || !rawBody) return false;
-  const hash = crypto
-    .createHmac("sha512", PAYSTACK_SECRET_KEY)
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  if (!secret) return false;
+
+  const expectedHex = crypto
+    .createHmac("sha512", secret)
     .update(rawBody)
     .digest("hex");
-  return hash === signature;
+
+  const expectedBuf = Buffer.from(expectedHex, "utf8");
+  const signatureBuf = Buffer.from(signature, "utf8");
+  if (expectedBuf.length !== signatureBuf.length) return false;
+
+  return crypto.timingSafeEqual(expectedBuf, signatureBuf);
 }

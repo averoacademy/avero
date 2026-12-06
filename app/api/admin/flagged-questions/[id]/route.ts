@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { verifyAdminRequest } from "@/lib/adminAuth";
+import { getAdminFromSession } from "@/lib/adminAuth";
 import { connectToDatabase } from "@/lib/mongodb";
 import FlaggedQuestion from "@/models/FlaggedQuestion";
 import Course from "@/models/Course";
@@ -9,7 +9,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const admin = await verifyAdminRequest(request as any);
+    const admin = await getAdminFromSession();
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized admin" }, { status: 401 });
     }
@@ -95,7 +95,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const admin = await verifyAdminRequest(request as any);
+    const admin = await getAdminFromSession();
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized admin" }, { status: 401 });
     }

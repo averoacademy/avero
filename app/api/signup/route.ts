@@ -4,9 +4,19 @@ import { connectToDatabase } from "@/lib/mongodb";
 import User from "@/models/User";
 import { sendWelcomeEmail } from "@/lib/email";
 import { signUserToken, USER_COOKIE_NAME } from "@/lib/userAuth";
+import { canonicalizeEmail, getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rateLimit";
+
+const ALLOWED_SIGNUP_ROLES = new Set(["student", "educator"]);
 
 export async function POST(request: Request) {
   try {
+    const ip = getClientIp(request);
+    const ipLimit = checkRateLimit(ip, { namespace: "signup-ip", limit: 5, windowMs: 60 * 60 * 1000 });
+    if (!ipLimit.allowed) {
+      return rateLimitExceededResponse(ipLimit.retryAfterSeconds);
+    }
+
     const body = await request.json();
     const { fullName, email, password, role, studentType, university, gradYear } = body;
 
@@ -17,41 +27,45 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!password || typeof password !== "string" || password.trim().length < 6) {
+      return NextResponse.json(
+        { error: "Password must be at least 6 characters long." },
+        { status: 400 }
+      );
+    }
+
     // Connect to MongoDB database
     await connectToDatabase();
 
-    // Check if user exists or create/update record in MongoDB
+    // Check if user exists by exact or canonical email (blocks +tag & Gmail dot duplicates)
     const normalizedEmail = email.toLowerCase().trim();
-    let user = await User.findOne({ email: normalizedEmail });
+    const canonicalEmail = canonicalizeEmail(normalizedEmail);
 
-    let hashedPassword = "";
-    if (password && password.trim().length > 0) {
-      hashedPassword = await bcrypt.hash(password, 10);
+    const existingUser = await User.findOne({
+      $or: [{ email: normalizedEmail }, { canonicalEmail }],
+    }).select("_id");
+
+    if (existingUser) {
+      return NextResponse.json(
+        { error: "An account with this email already exists. Please log in instead." },
+        { status: 409 }
+      );
     }
 
-    if (user) {
-      // Update existing user's onboarding info
-      user.fullName = fullName;
-      user.role = role || user.role;
-      if (studentType) user.studentType = studentType;
-      if (university) user.university = university;
-      if (gradYear) user.gradYear = gradYear;
-      if (hashedPassword) user.passwordHash = hashedPassword;
-      user.isOnboarded = true;
-      await user.save();
-    } else {
-      // Create new user record in MongoDB
-      user = await User.create({
-        fullName,
-        email: normalizedEmail,
-        passwordHash: hashedPassword || undefined,
-        role: role || "student",
-        studentType,
-        university,
-        gradYear,
-        isOnboarded: !!(studentType || university),
-      });
-    }
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const safeRole = ALLOWED_SIGNUP_ROLES.has(role) ? role : "student";
+
+    const user = await User.create({
+      fullName: String(fullName).trim(),
+      email: normalizedEmail,
+      canonicalEmail,
+      passwordHash: hashedPassword,
+      role: safeRole,
+      studentType,
+      university,
+      gradYear,
+      isOnboarded: !!(studentType || university),
+    });
 
     // Dispatch real welcome email via Nodemailer
     let emailStatus = null;
@@ -114,6 +128,7 @@ export async function POST(request: Request) {
       name: USER_COOKIE_NAME,
       value: token,
       httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
       path: "/",
       sameSite: "lax",
       maxAge: 7 * 24 * 60 * 60,
