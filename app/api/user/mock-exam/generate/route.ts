@@ -6,6 +6,7 @@ import Course, { ICourse, IQuestion } from "@/models/Course";
 import Category from "@/models/Category";
 import User from "@/models/User";
 import { normalizeOptionText } from "@/lib/questionUtils";
+import { resolveProgramForStudent } from "@/lib/programs";
 
 export async function GET(request: Request) {
   try {
@@ -30,15 +31,34 @@ export async function GET(request: Request) {
     const paperType = searchParams.get("paperType") || "Paper1";
     const reqCount = parseInt(searchParams.get("count") || "250", 10);
     const reqTimeLimit = parseInt(searchParams.get("timeLimit") || "120", 10);
+    const requestedProgramId = searchParams.get("programId") || "";
 
-    // Fetch all published courses
-    const courses = await Course.find({ status: "Published" })
+    const { activeProgram, activeProgramId } = await resolveProgramForStudent(
+      user,
+      requestedProgramId
+    );
+
+    const courseFilter: any = { status: "Published" };
+    if (activeProgramId) {
+      const programCategoryIds = await Category.find({
+        programId: activeProgramId,
+        isActive: true,
+      }).distinct("_id");
+      courseFilter.categoryId = { $in: programCategoryIds };
+    }
+
+    // Fetch all published courses for the selected program
+    const courses = await Course.find(courseFilter)
       .select("_id title questions subcategoryName")
       .lean();
 
     if (!courses || courses.length === 0) {
       return NextResponse.json(
-        { error: "No published courses found to pool exam questions from." },
+        {
+          error: `No published courses found for ${
+            activeProgram?.name || "this program"
+          } to pool exam questions from.`,
+        },
         { status: 404 }
       );
     }
@@ -102,17 +122,20 @@ export async function GET(request: Request) {
     const targetCount = Math.min(reqCount, pooledQuestions.length);
     const selectedQuestions = pooledQuestions.slice(0, targetCount);
 
-    let paperTitle = "Council Paper 1 Mock Exam";
+    const programLabel = activeProgram?.name ? `${activeProgram.name} ` : "";
+    let paperTitle = `${programLabel}Council Paper 1 Mock Exam`;
     if (paperType === "Paper2") {
-      paperTitle = "Council Paper 2 Mock Exam";
+      paperTitle = `${programLabel}Council Paper 2 Mock Exam`;
     } else if (paperType === "Custom") {
-      paperTitle = `Custom Mixed Mock Exam (${targetCount} Questions)`;
+      paperTitle = `${programLabel}Custom Mixed Mock Exam (${targetCount} Questions)`;
     }
 
     return NextResponse.json({
       success: true,
       paperTitle,
       paperType,
+      programId: activeProgramId,
+      programName: activeProgram?.name || "",
       timeLimitMinutes: reqTimeLimit,
       totalQuestions: selectedQuestions.length,
       questions: selectedQuestions,

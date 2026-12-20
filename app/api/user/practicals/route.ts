@@ -3,6 +3,8 @@ import { connectToDatabase } from "@/lib/mongodb";
 import { getUserFromSession } from "@/lib/userAuth";
 import { isProUser } from "@/lib/subscription";
 import Course from "@/models/Course";
+import Category from "@/models/Category";
+import { resolveProgramForStudent } from "@/lib/programs";
 
 export async function GET(request: Request) {
   try {
@@ -12,15 +14,32 @@ export async function GET(request: Request) {
     }
 
     const isPro = isProUser(user);
+    const { searchParams } = new URL(request.url);
+    const requestedProgramId = searchParams.get("programId") || "";
 
     await connectToDatabase();
 
-    // Fetch published courses containing practical questions
-    const courses = await Course.find({
+    const { programs, activeProgramId } = await resolveProgramForStudent(
+      user,
+      requestedProgramId
+    );
+
+    const courseQuery: any = {
       status: "Published",
       "questions.questionType": "practical",
-    })
-      .populate("categoryId", "name slug icon")
+    };
+
+    if (activeProgramId) {
+      const programCategoryIds = await Category.find({
+        programId: activeProgramId,
+        isActive: true,
+      }).distinct("_id");
+      courseQuery.categoryId = { $in: programCategoryIds };
+    }
+
+    // Fetch published courses containing practical questions for this program
+    const courses = await Course.find(courseQuery)
+      .populate("categoryId", "name slug icon programId")
       .lean();
 
     // Aggregate practical question modules
@@ -70,6 +89,8 @@ export async function GET(request: Request) {
       success: true,
       isPro,
       practicalModules,
+      programs,
+      activeProgramId,
     });
   } catch (error: any) {
     console.error("Error fetching practical modules:", error);

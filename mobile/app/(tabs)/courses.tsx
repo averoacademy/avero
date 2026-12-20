@@ -26,6 +26,8 @@ export default function CoursesScreen() {
   const router = useRouter();
   const [courses, setCourses] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
+  const [programs, setPrograms] = useState<any[]>([]);
+  const [selectedProgramId, setSelectedProgramId] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -37,18 +39,30 @@ export default function CoursesScreen() {
       const params = new URLSearchParams();
       if (searchQuery) params.append("search", searchQuery);
       if (selectedCategory) params.append("category", selectedCategory);
+      if (selectedProgramId) params.append("programId", selectedProgramId);
       if (params.toString()) endpoint += `?${params.toString()}`;
 
       const res = await api.get<any>(endpoint);
       if (res?.courses) setCourses(res.courses);
       if (res?.categories) setCategories(res.categories);
+      if (Array.isArray(res?.programs)) setPrograms(res.programs);
+      if (res?.activeProgramId && !selectedProgramId) {
+        setSelectedProgramId(res.activeProgramId);
+      }
     } catch (e) {
       console.warn("Failed to load courses:", e);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [searchQuery, selectedCategory]);
+  }, [searchQuery, selectedCategory, selectedProgramId]);
+
+  const handleProgramSwitch = (programId: string) => {
+    if (programId === selectedProgramId) return;
+    setSelectedProgramId(programId);
+    setSelectedCategory("");
+    api.put("/api/user/profile", { programId }).catch(() => {});
+  };
 
   useEffect(() => {
     fetchCourses();
@@ -74,6 +88,38 @@ export default function CoursesScreen() {
             onChangeText={setSearchQuery}
           />
         </View>
+
+        {/* Program Switcher */}
+        {programs.length > 1 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8, marginBottom: 10 }}
+          >
+            {programs.map((prog) => {
+              const active = String(selectedProgramId) === String(prog._id);
+              return (
+                <TouchableOpacity
+                  key={prog._id}
+                  style={[
+                    styles.catChip,
+                    active && styles.catChipActive,
+                  ]}
+                  onPress={() => handleProgramSwitch(prog._id)}
+                >
+                  <Text
+                    style={[
+                      styles.catChipText,
+                      active && styles.catChipTextActive,
+                    ]}
+                  >
+                    {prog.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
 
         {/* Categories Bar */}
         <ScrollView

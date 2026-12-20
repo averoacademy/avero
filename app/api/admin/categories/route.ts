@@ -1,18 +1,36 @@
 import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import Category from "@/models/Category";
+import Program from "@/models/Program";
 import { getAdminFromSession } from "@/lib/adminAuth";
+import { ensureProgramsAndMigration } from "@/lib/programs";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const admin = await getAdminFromSession();
     if (!admin) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const { searchParams } = new URL(request.url);
+    const programId = searchParams.get("programId") || "";
+
     await connectToDatabase();
-    const categories = await Category.find().sort({ order: 1, createdAt: -1 });
-    return NextResponse.json({ success: true, categories });
+    await ensureProgramsAndMigration();
+
+    const query: any = {};
+    if (programId && programId !== "all") {
+      query.programId = programId;
+    }
+
+    const [categories, programs] = await Promise.all([
+      Category.find(query)
+        .populate("programId", "name slug icon order")
+        .sort({ order: 1, createdAt: -1 }),
+      Program.find().sort({ order: 1, name: 1 }).lean(),
+    ]);
+
+    return NextResponse.json({ success: true, categories, programs });
   } catch (error: any) {
     return NextResponse.json({ error: error?.message || "Failed to fetch categories." }, { status: 500 });
   }
@@ -26,13 +44,24 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { name, slug, subcategories, description, icon, order, isActive } = body;
+    const { name, slug, programId, subcategories, description, icon, order, isActive } = body;
 
     if (!name) {
       return NextResponse.json({ error: "Category name is required." }, { status: 400 });
     }
 
     await connectToDatabase();
+    await ensureProgramsAndMigration();
+
+    let resolvedProgramId = programId;
+    if (!resolvedProgramId) {
+      const nursing = await Program.findOne({ slug: "nursing" }) || await Program.findOne().sort({ order: 1 });
+      resolvedProgramId = nursing?._id;
+    }
+
+    if (!resolvedProgramId) {
+      return NextResponse.json({ error: "Program is required." }, { status: 400 });
+    }
 
     const formattedSlug = (slug || name)
       .toLowerCase()
@@ -41,9 +70,15 @@ export async function POST(request: Request) {
       .replace(/[\s_-]+/g, "-")
       .replace(/^-+|-+$/g, "");
 
-    const existing = await Category.findOne({ slug: formattedSlug });
+    const existing = await Category.findOne({
+      programId: resolvedProgramId,
+      slug: formattedSlug,
+    });
     if (existing) {
-      return NextResponse.json({ error: "Category with this slug already exists." }, { status: 400 });
+      return NextResponse.json(
+        { error: "A category with this slug already exists in the selected program." },
+        { status: 400 }
+      );
     }
 
     const formattedSubcategories = Array.isArray(subcategories)
@@ -61,6 +96,7 @@ export async function POST(request: Request) {
     const category = await Category.create({
       name,
       slug: formattedSlug,
+      programId: resolvedProgramId,
       subcategories: formattedSubcategories,
       description,
       icon: icon || "BookOpen",

@@ -20,6 +20,7 @@ export async function GET() {
         fullName: user.fullName,
         email: user.email,
         role: user.role,
+        programId: user.programId ? String(user.programId) : "",
         studentType: user.studentType,
         university: user.university,
         gradYear: user.gradYear,
@@ -47,7 +48,7 @@ export async function PUT(request: Request) {
     }
 
     const body = await request.json();
-    const { fullName, studentType, university, gradYear, avatar } = body;
+    const { fullName, studentType, university, gradYear, avatar, programId } = body;
 
     await connectToDatabase();
 
@@ -60,6 +61,7 @@ export async function PUT(request: Request) {
     if (studentType) dbUser.studentType = studentType.trim();
     if (university) dbUser.university = university.trim();
     if (gradYear) dbUser.gradYear = gradYear.trim();
+    if (programId) dbUser.programId = programId;
     if (typeof avatar === "string") {
       dbUser.avatar = await optimizeAvatarImage(avatar);
     }
@@ -74,6 +76,7 @@ export async function PUT(request: Request) {
         fullName: dbUser.fullName,
         email: dbUser.email,
         role: dbUser.role,
+        programId: dbUser.programId ? String(dbUser.programId) : "",
         studentType: dbUser.studentType,
         university: dbUser.university,
         gradYear: dbUser.gradYear,

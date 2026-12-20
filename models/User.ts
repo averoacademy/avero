@@ -1,10 +1,12 @@
-import mongoose, { Schema, Document, Model } from "mongoose";
+import mongoose, { Schema, Document, Model, Types } from "mongoose";
+import "./Program";
 
 export interface IUser extends Document {
   fullName: string;
   email: string;
   canonicalEmail?: string;
   role: "student" | "educator" | "admin";
+  programId?: Types.ObjectId;
   passwordHash?: string;
   resetPasswordToken?: string;
   resetPasswordExpires?: Date;
@@ -61,6 +63,11 @@ const UserSchema: Schema<IUser> = new Schema(
       type: String,
       enum: ["student", "educator", "admin"],
       default: "student",
+    },
+    programId: {
+      type: Schema.Types.ObjectId,
+      ref: "Program",
+      index: true,
     },
     passwordHash: {
       type: String,

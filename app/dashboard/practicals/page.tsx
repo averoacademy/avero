@@ -20,6 +20,8 @@ import { isAnswerMatch } from "@/lib/questionUtils";
 export default function PracticalQuestionsPage() {
   const [loading, setLoading] = useState(true);
   const [isPro, setIsPro] = useState(false);
+  const [programs, setPrograms] = useState<any[]>([]);
+  const [selectedProgramId, setSelectedProgramId] = useState<string>("");
   const [practicalModules, setPracticalModules] = useState<any[]>([]);
   const [selectedModule, setSelectedModule] = useState<any | null>(null);
   const [activeTab, setActiveTab] = useState<"flashcard" | "markings" | "questions">("flashcard");
@@ -30,12 +32,18 @@ export default function PracticalQuestionsPage() {
   const [userAnswers, setUserAnswers] = useState<{ [qIdx: number]: string }>({});
 
   useEffect(() => {
-    fetch("/api/user/practicals")
+    setLoading(true);
+    const qs = selectedProgramId ? `?programId=${selectedProgramId}` : "";
+    fetch(`/api/user/practicals${qs}`)
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
           const userIsPro = Boolean(data.isPro);
           setIsPro(userIsPro);
+          if (Array.isArray(data.programs)) setPrograms(data.programs);
+          if (data.activeProgramId && !selectedProgramId) {
+            setSelectedProgramId(data.activeProgramId);
+          }
           setPracticalModules(data.practicalModules || []);
           if (userIsPro && data.practicalModules && data.practicalModules.length > 0) {
             setSelectedModule(data.practicalModules[0]);
@@ -49,7 +57,18 @@ export default function PracticalQuestionsPage() {
       })
       .catch((err) => console.error("Error loading practical modules:", err))
       .finally(() => setLoading(false));
-  }, []);
+  }, [selectedProgramId]);
+
+  const handleProgramSwitch = (programId: string) => {
+    if (programId === selectedProgramId) return;
+    setSelectedProgramId(programId);
+    setSelectedModule(null);
+    fetch("/api/user/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ programId }),
+    }).catch(() => {});
+  };
 
   const handleSelectModule = (mod: any) => {
     if (!isPro) {
@@ -105,6 +124,35 @@ export default function PracticalQuestionsPage() {
           )}
         </div>
       </div>
+
+      {/* Program Switcher */}
+      {programs.length > 1 && (
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-600 px-1">
+            <GraduationCap className="w-4 h-4 text-[#2866e1]" />
+            <span>Practical Program:</span>
+          </div>
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+            {programs.map((prog) => {
+              const active = String(selectedProgramId) === String(prog._id);
+              return (
+                <button
+                  key={prog._id}
+                  type="button"
+                  onClick={() => handleProgramSwitch(prog._id)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                    active
+                      ? "bg-[#2866e1] text-white shadow-sm"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {prog.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Free User Upgrade Banner */}
       {!isPro && (

@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document, Model, Types } from "mongoose";
+import "./Program";
 
 export interface ISubcategory {
   _id?: Types.ObjectId;
@@ -9,6 +10,7 @@ export interface ISubcategory {
 export interface ICategory extends Document {
   name: string;
   slug: string;
+  programId?: Types.ObjectId;
   subcategories: ISubcategory[];
   description?: string;
   icon?: string;
@@ -33,9 +35,13 @@ const CategorySchema: Schema<ICategory> = new Schema(
     slug: {
       type: String,
       required: [true, "Slug is required"],
-      unique: true,
       lowercase: true,
       trim: true,
+    },
+    programId: {
+      type: Schema.Types.ObjectId,
+      ref: "Program",
+      index: true,
     },
     subcategories: {
       type: [SubcategorySchema],
@@ -62,6 +68,10 @@ const CategorySchema: Schema<ICategory> = new Schema(
     timestamps: true,
   }
 );
+
+// Slugs are unique per program so different programs (e.g. Nursing & Midwifery)
+// can each have their own "anatomy-physiology" or "osce" category.
+CategorySchema.index({ programId: 1, slug: 1 }, { unique: true });
 
 // Clear model cache in dev to avoid stale schema errors
 if (mongoose.models && mongoose.models.Category) {

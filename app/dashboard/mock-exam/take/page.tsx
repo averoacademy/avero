@@ -49,6 +49,7 @@ function TimedMockExamContent() {
   const paperType = searchParams.get("paperType") || "Paper1";
   const reqCount = searchParams.get("count") || "250";
   const reqTimeLimit = searchParams.get("timeLimit") || "120";
+  const programId = searchParams.get("programId") || "";
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -82,8 +83,9 @@ function TimedMockExamContent() {
     async function fetchExam() {
       try {
         setLoading(true);
+        const progQuery = programId ? `&programId=${programId}` : "";
         const res = await fetch(
-          `/api/user/mock-exam/generate?paperType=${paperType}&count=${reqCount}&timeLimit=${reqTimeLimit}`
+          `/api/user/mock-exam/generate?paperType=${paperType}&count=${reqCount}&timeLimit=${reqTimeLimit}${progQuery}`
         );
 
         const contentType = res.headers.get("content-type") || "";

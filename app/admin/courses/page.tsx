@@ -31,10 +31,12 @@ import {
 
 export default function CourseManagementPage() {
   const [courses, setCourses] = useState<any[]>([]);
+  const [programs, setPrograms] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState("");
+  const [programFilter, setProgramFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
@@ -55,6 +57,7 @@ export default function CourseManagementPage() {
     try {
       const params = new URLSearchParams({
         search,
+        programId: programFilter,
         categoryId: categoryFilter,
         status: statusFilter,
       });
@@ -75,7 +78,10 @@ export default function CourseManagementPage() {
     try {
       const res = await fetch("/api/admin/categories");
       const data = await res.json();
-      if (data.success) setCategories(data.categories || []);
+      if (data.success) {
+        setCategories(data.categories || []);
+        if (Array.isArray(data.programs)) setPrograms(data.programs);
+      }
     } catch (err) {
       console.error(err);
     }
@@ -87,7 +93,14 @@ export default function CourseManagementPage() {
 
   useEffect(() => {
     fetchCourses();
-  }, [search, categoryFilter, statusFilter]);
+  }, [search, programFilter, categoryFilter, statusFilter]);
+
+  const filteredCategories =
+    programFilter === "all"
+      ? categories
+      : categories.filter(
+          (c) => String(c.programId?._id || c.programId) === programFilter
+        );
 
   const openEditModal = (course: any) => {
     setEditingCourse(course);
@@ -291,6 +304,27 @@ export default function CourseManagementPage() {
         </div>
 
         <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 w-full md:w-auto">
+          {programs.length > 0 && (
+            <div className="flex items-center gap-2 flex-1 sm:flex-none">
+              <span className="text-xs text-slate-500 font-semibold shrink-0">Program:</span>
+              <select
+                value={programFilter}
+                onChange={(e) => {
+                  setProgramFilter(e.target.value);
+                  setCategoryFilter("all");
+                }}
+                className="bg-slate-50 border border-slate-200 text-xs text-slate-800 rounded-xl px-3 py-2 focus:outline-none focus:border-[#2866e1] w-full"
+              >
+                <option value="all">All Programs</option>
+                {programs.map((p) => (
+                  <option key={p._id} value={p._id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="flex items-center gap-2 flex-1 sm:flex-none">
             <FolderTree className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <span className="text-xs text-slate-500 font-semibold shrink-0">Category:</span>
@@ -300,9 +334,11 @@ export default function CourseManagementPage() {
               className="bg-slate-50 border border-slate-200 text-xs text-slate-800 rounded-xl px-3 py-2 focus:outline-none focus:border-[#2866e1] w-full"
             >
               <option value="all">All Categories</option>
-              {categories.map((c) => (
+              {filteredCategories.map((c) => (
                 <option key={c._id} value={c._id}>
-                  {c.name}
+                  {programFilter === "all" && c.programId?.name
+                    ? `[${c.programId.name}] ${c.name}`
+                    : c.name}
                 </option>
               ))}
             </select>

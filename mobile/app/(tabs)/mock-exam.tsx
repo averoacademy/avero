@@ -33,13 +33,32 @@ export default function MockExamScreen() {
   const [selectedPaper, setSelectedPaper] = useState<"Paper1" | "Paper2" | "Custom">("Paper1");
   const [questionCount, setQuestionCount] = useState<number>(50);
   const [timeLimit, setTimeLimit] = useState<number>(60);
+  const [programs, setPrograms] = useState<any[]>([]);
+  const [selectedProgramId, setSelectedProgramId] = useState<string>("");
   const [attempts, setAttempts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showPaywall, setShowPaywall] = useState(false);
 
   useEffect(() => {
     loadAttempts();
-  }, []);
+    api
+      .get<any>("/api/programs")
+      .then((res) => {
+        if (Array.isArray(res?.programs) && res.programs.length > 0) {
+          setPrograms(res.programs);
+          const matched = res.programs.find(
+            (p: any) => String(p._id) === String(user?.programId)
+          );
+          setSelectedProgramId(matched ? matched._id : res.programs[0]._id);
+        }
+      })
+      .catch(() => {});
+  }, [user?.programId]);
+
+  const handleProgramSwitch = (programId: string) => {
+    setSelectedProgramId(programId);
+    api.put("/api/user/profile", { programId }).catch(() => {});
+  };
 
   const loadAttempts = async () => {
     try {
@@ -60,8 +79,9 @@ export default function MockExamScreen() {
       return;
     }
 
+    const progQuery = selectedProgramId ? `&programId=${selectedProgramId}` : "";
     router.push(
-      `/exam/simulator?paperType=${selectedPaper}&count=${questionCount}&timeLimit=${timeLimit}`
+      `/exam/simulator?paperType=${selectedPaper}&count=${questionCount}&timeLimit=${timeLimit}${progQuery}`
     );
   };
 
@@ -92,6 +112,46 @@ export default function MockExamScreen() {
           Exact exam conditions with official council timers, random question pooling, and instant score analysis.
         </Text>
       </View>
+
+      {/* Program Switcher */}
+      {programs.length > 1 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>Select Program</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8 }}
+          >
+            {programs.map((prog) => {
+              const active = String(selectedProgramId) === String(prog._id);
+              return (
+                <TouchableOpacity
+                  key={prog._id}
+                  style={{
+                    paddingHorizontal: 16,
+                    paddingVertical: 10,
+                    borderRadius: 12,
+                    backgroundColor: active ? Colors.primary : "#FFFFFF",
+                    borderWidth: 1,
+                    borderColor: active ? Colors.primary : "#E2E8F0",
+                  }}
+                  onPress={() => handleProgramSwitch(prog._id)}
+                >
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: "700",
+                      color: active ? "#FFFFFF" : Colors.textPrimary,
+                    }}
+                  >
+                    {prog.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
 
       {/* Simulator Paper Selector */}
       <View style={styles.section}>

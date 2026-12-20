@@ -23,6 +23,8 @@ import { UploadDropzone, UploadButton } from "@/lib/uploadthing";
 
 export default function NewCoursePage() {
   const router = useRouter();
+  const [programs, setPrograms] = useState<any[]>([]);
+  const [selectedProgramId, setSelectedProgramId] = useState("");
   const [categories, setCategories] = useState<any[]>([]);
 
   // Workflow mode: "ocr" vs "manual"
@@ -102,12 +104,26 @@ export default function NewCoursePage() {
       .then((data) => {
         if (data.success && data.categories) {
           setCategories(data.categories);
-          if (data.categories.length > 0) {
+          if (Array.isArray(data.programs) && data.programs.length > 0) {
+            setPrograms(data.programs);
+            const firstProgId = data.programs[0]._id;
+            setSelectedProgramId(firstProgId);
+            const firstCat = data.categories.find(
+              (c: any) => String(c.programId?._id || c.programId) === String(firstProgId)
+            );
+            setCategoryId(firstCat?._id || data.categories[0]?._id || "");
+          } else if (data.categories.length > 0) {
             setCategoryId(data.categories[0]._id);
           }
         }
       });
   }, []);
+
+  const filteredCategories = selectedProgramId
+    ? categories.filter(
+        (c) => String(c.programId?._id || c.programId) === String(selectedProgramId)
+      )
+    : categories;
 
   const selectedCategory = categories.find((c) => c._id === categoryId);
   const availableSubcategories = selectedCategory?.subcategories || [];
@@ -655,6 +671,39 @@ export default function NewCoursePage() {
             />
           </div>
 
+          {/* Program Selector */}
+          {programs.length > 0 && (
+            <div className="md:col-span-2">
+              <label className="block text-slate-700 font-semibold mb-1">Program *</label>
+              <div className="flex flex-wrap gap-2">
+                {programs.map((prog) => {
+                  const active = String(selectedProgramId) === String(prog._id);
+                  return (
+                    <button
+                      key={prog._id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedProgramId(prog._id);
+                        const firstInProg = categories.find(
+                          (c) => String(c.programId?._id || c.programId) === String(prog._id)
+                        );
+                        setCategoryId(firstInProg?._id || "");
+                        setSubcategoryName("");
+                      }}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        active
+                          ? "bg-[#2866e1] text-white border-[#2866e1] shadow-xs"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {prog.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Category Dropdown */}
           <div>
             <label className="block text-slate-700 font-semibold mb-1">Category *</label>
@@ -666,11 +715,15 @@ export default function NewCoursePage() {
               }}
               className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-semibold"
             >
-              {categories.map((cat) => (
-                <option key={cat._id} value={cat._id}>
-                  {cat.name}
-                </option>
-              ))}
+              {filteredCategories.length === 0 ? (
+                <option value="">No categories in this program yet</option>
+              ) : (
+                filteredCategories.map((cat) => (
+                  <option key={cat._id} value={cat._id}>
+                    {cat.name}
+                  </option>
+                ))
+              )}
             </select>
           </div>
 

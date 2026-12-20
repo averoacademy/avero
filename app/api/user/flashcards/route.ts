@@ -3,7 +3,9 @@ import { getUserFromSession } from "@/lib/userAuth";
 import { connectToDatabase } from "@/lib/mongodb";
 import FlashcardProgress from "@/models/FlashcardProgress";
 import Course from "@/models/Course";
+import Category from "@/models/Category";
 import { isProUser } from "@/lib/subscription";
+import { resolveProgramForStudent } from "@/lib/programs";
 
 export async function GET(request: Request) {
   const t0 = performance.now();
@@ -56,9 +58,22 @@ export async function GET(request: Request) {
       .sort({ nextReviewDate: 1 })
       .limit(50);
 
-    // If no flashcards exist yet for user, generate initial flashcards from published courses
+    // If no flashcards exist yet for user, generate initial flashcards from published courses in their program
     if (cards.length === 0 && !courseId) {
-      const courses = await Course.find({ status: "Published" }).limit(5);
+      const requestedProgramId = searchParams.get("programId") || "";
+      const { activeProgramId } = await resolveProgramForStudent(
+        sessionUser,
+        requestedProgramId
+      );
+      const courseQuery: any = { status: "Published" };
+      if (activeProgramId) {
+        const programCategoryIds = await Category.find({
+          programId: activeProgramId,
+          isActive: true,
+        }).distinct("_id");
+        courseQuery.categoryId = { $in: programCategoryIds };
+      }
+      const courses = await Course.find(courseQuery).limit(5);
       const newFlashcards: any[] = [];
 
       for (const course of courses) {

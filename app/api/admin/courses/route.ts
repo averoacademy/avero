@@ -15,6 +15,7 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search") || "";
+    const programId = searchParams.get("programId") || "all";
     const categoryId = searchParams.get("categoryId") || "all";
     const subcategoryName = searchParams.get("subcategoryName") || searchParams.get("subcategoryId") || "all";
     const status = searchParams.get("status") || "all";
@@ -33,6 +34,9 @@ export async function GET(request: Request) {
 
     if (categoryId !== "all") {
       query.categoryId = categoryId;
+    } else if (programId !== "all") {
+      const programCategoryIds = await Category.find({ programId }).distinct("_id");
+      query.categoryId = { $in: programCategoryIds };
     }
 
     if (subcategoryName !== "all") {
@@ -44,7 +48,11 @@ export async function GET(request: Request) {
     }
 
     const courses = await Course.find(query)
-      .populate("categoryId", "name slug icon subcategories")
+      .populate({
+        path: "categoryId",
+        select: "name slug icon subcategories programId",
+        populate: { path: "programId", select: "name slug" },
+      })
       .sort({ createdAt: -1 });
 
     return NextResponse.json({ success: true, courses });

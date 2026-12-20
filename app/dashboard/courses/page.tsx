@@ -12,25 +12,30 @@ import {
   Loader2,
   FolderTree,
   Download,
+  GraduationCap,
 } from "lucide-react";
 import { exportCoursesSummaryCSV } from "@/lib/exportUtils";
 
 export default function StudentCoursesPage() {
   const [courses, setCourses] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
+  const [programs, setPrograms] = useState<any[]>([]);
+  const [selectedProgramId, setSelectedProgramId] = useState<string>("");
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [selectedLevel, setSelectedLevel] = useState("");
 
-  const fetchCourses = async () => {
+  const fetchCourses = async (overrideProgramId?: string) => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
       if (search) params.set("search", search);
       if (selectedCategory) params.set("category", selectedCategory);
       if (selectedLevel) params.set("level", selectedLevel);
+      const progToUse = overrideProgramId ?? selectedProgramId;
+      if (progToUse) params.set("programId", progToUse);
 
       const res = await fetch(`/api/user/courses?${params.toString()}`);
       const data = await res.json();
@@ -38,6 +43,10 @@ export default function StudentCoursesPage() {
       if (data.success) {
         setCourses(data.courses || []);
         setCategories(data.categories || []);
+        if (Array.isArray(data.programs)) setPrograms(data.programs);
+        if (data.activeProgramId && !progToUse) {
+          setSelectedProgramId(data.activeProgramId);
+        }
       }
     } catch (err) {
       console.error("Error loading student courses:", err);
@@ -48,7 +57,19 @@ export default function StudentCoursesPage() {
 
   useEffect(() => {
     fetchCourses();
-  }, [selectedCategory, selectedLevel]);
+  }, [selectedCategory, selectedLevel, selectedProgramId]);
+
+  const handleProgramSwitch = (programId: string) => {
+    if (programId === selectedProgramId) return;
+    setSelectedProgramId(programId);
+    setSelectedCategory("");
+    // Persist user's active program choice in background
+    fetch("/api/user/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ programId }),
+    }).catch(() => {});
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,6 +100,35 @@ export default function StudentCoursesPage() {
           </button>
         )}
       </div>
+
+      {/* Program Switcher */}
+      {programs.length > 1 && (
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-600 px-1">
+            <GraduationCap className="w-4 h-4 text-[#2866e1]" />
+            <span>Study Program:</span>
+          </div>
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+            {programs.map((prog) => {
+              const active = String(selectedProgramId) === String(prog._id);
+              return (
+                <button
+                  key={prog._id}
+                  type="button"
+                  onClick={() => handleProgramSwitch(prog._id)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                    active
+                      ? "bg-[#2866e1] text-white shadow-sm"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {prog.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Search & Filter Controls */}
       <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs space-y-4">

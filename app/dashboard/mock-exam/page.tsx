@@ -15,6 +15,7 @@ import {
   ChevronRight,
   ShieldCheck,
   Lock,
+  GraduationCap,
 } from "lucide-react";
 import PaywallModal from "@/components/PaywallModal";
 
@@ -24,6 +25,8 @@ export default function CouncilMockExamLaunchpad() {
   // User state
   const [isPro, setIsPro] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
+  const [programs, setPrograms] = useState<any[]>([]);
+  const [selectedProgramId, setSelectedProgramId] = useState<string>("");
 
   // Custom Mix Controls
   const [customCount, setCustomCount] = useState<number>(50);
@@ -31,15 +34,36 @@ export default function CouncilMockExamLaunchpad() {
   const [loadingType, setLoadingType] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/user/me")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.user) {
-          setIsPro(Boolean(data.user.isPro));
+    Promise.all([
+      fetch("/api/user/me").then((res) => res.json()),
+      fetch("/api/programs").then((res) => res.json()),
+    ])
+      .then(([userData, progData]) => {
+        if (userData?.success && userData.user) {
+          setIsPro(Boolean(userData.user.isPro));
+        }
+        if (progData?.success && Array.isArray(progData.programs)) {
+          setPrograms(progData.programs);
+          const userProgId = userData?.user?.programId;
+          const matched = progData.programs.find(
+            (p: any) => String(p._id) === String(userProgId)
+          );
+          setSelectedProgramId(
+            matched ? matched._id : progData.programs[0]?._id || ""
+          );
         }
       })
       .catch((err) => console.error("Error loading user profile:", err));
   }, []);
+
+  const handleProgramSwitch = (programId: string) => {
+    setSelectedProgramId(programId);
+    fetch("/api/user/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ programId }),
+    }).catch(() => {});
+  };
 
   const handleStartExam = (paperType: string, count: number, timeLimit: number) => {
     if (!isPro) {
@@ -47,8 +71,9 @@ export default function CouncilMockExamLaunchpad() {
       return;
     }
     setLoadingType(paperType);
+    const progQuery = selectedProgramId ? `&programId=${selectedProgramId}` : "";
     router.push(
-      `/dashboard/mock-exam/take?paperType=${paperType}&count=${count}&timeLimit=${timeLimit}`
+      `/dashboard/mock-exam/take?paperType=${paperType}&count=${count}&timeLimit=${timeLimit}${progQuery}`
     );
   };
 
@@ -114,6 +139,35 @@ export default function CouncilMockExamLaunchpad() {
             <Zap className="w-3.5 h-3.5 fill-white" />
             <span>Upgrade to Pro</span>
           </button>
+        </div>
+      )}
+
+      {/* Program Switcher */}
+      {programs.length > 1 && (
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+            <GraduationCap className="w-4 h-4 text-[#2866e1]" />
+            <span>Select Exam Program:</span>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {programs.map((prog) => {
+              const active = String(selectedProgramId) === String(prog._id);
+              return (
+                <button
+                  key={prog._id}
+                  type="button"
+                  onClick={() => handleProgramSwitch(prog._id)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    active
+                      ? "bg-[#2866e1] text-white shadow-sm"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {prog.name}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 

@@ -31,6 +31,7 @@ export default function ExamRoomScreen() {
     paperType?: string;
     count?: string;
     timeLimit?: string;
+    programId?: string;
   }>();
 
   const isSimulator = params.id === "simulator";
@@ -69,6 +70,9 @@ export default function ExamRoomScreen() {
           count: params.count || "50",
           timeLimit: params.timeLimit || "60",
         });
+        if (params.programId) {
+          query.append("programId", params.programId);
+        }
         const res = await api.get<any>(`/api/user/mock-exam/generate?${query.toString()}`);
         if (res?.questions) {
           setQuestions(res.questions);

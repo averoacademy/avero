@@ -8,6 +8,7 @@ export interface StudentUser {
   fullName: string;
   email: string;
   role: string;
+  programId?: string;
   studentType?: string;
   university?: string;
   gradYear?: string;

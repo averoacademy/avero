@@ -25,6 +25,7 @@ export async function GET() {
         fullName: user.fullName,
         email: user.email,
         role: user.role,
+        programId: user.programId ? String(user.programId) : "",
         studentType: user.studentType,
         university: user.university,
         gradYear: user.gradYear,

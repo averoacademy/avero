@@ -15,7 +15,7 @@ export async function PATCH(
 
     const { id } = await params;
     const body = await request.json();
-    const { name, slug, subcategories, description, icon, order, isActive } = body;
+    const { name, slug, programId, subcategories, description, icon, order, isActive } = body;
 
     await connectToDatabase();
 
@@ -25,12 +25,28 @@ export async function PATCH(
     }
 
     if (name) category.name = name;
+    if (programId) category.programId = programId;
     if (slug) {
-      category.slug = slug
+      const formattedSlug = slug
         .toLowerCase()
         .trim()
         .replace(/[^\w\s-]/g, "")
-        .replace(/[\s_-]+/g, "-");
+        .replace(/[\s_-]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+
+      const targetProgramId = programId || category.programId;
+      const duplicate = await Category.findOne({
+        programId: targetProgramId,
+        slug: formattedSlug,
+        _id: { $ne: category._id },
+      });
+      if (duplicate) {
+        return NextResponse.json(
+          { error: "Another category in this program already uses that slug." },
+          { status: 400 }
+        );
+      }
+      category.slug = formattedSlug;
     }
     if (Array.isArray(subcategories)) {
       category.subcategories = subcategories

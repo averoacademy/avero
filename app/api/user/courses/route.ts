@@ -4,6 +4,7 @@ import { getUserFromSession } from "@/lib/userAuth";
 import Course from "@/models/Course";
 import Category from "@/models/Category";
 import { escapeRegex } from "@/lib/security";
+import { resolveProgramForStudent } from "@/lib/programs";
 
 export async function GET(request: Request) {
   try {
@@ -16,8 +17,25 @@ export async function GET(request: Request) {
     const search = searchParams.get("search") || "";
     const category = searchParams.get("category") || "";
     const level = searchParams.get("level") || "";
+    const requestedProgramId = searchParams.get("programId") || "";
 
     await connectToDatabase();
+
+    const { programs, activeProgramId } = await resolveProgramForStudent(
+      user,
+      requestedProgramId
+    );
+
+    const categoryQuery: any = { isActive: true };
+    if (activeProgramId) {
+      categoryQuery.programId = activeProgramId;
+    }
+
+    const categories = await Category.find(categoryQuery)
+      .sort({ order: 1, name: 1 })
+      .lean();
+
+    const programCategoryIds = categories.map((c) => c._id);
 
     const query: any = { status: "Published" };
 
@@ -30,7 +48,13 @@ export async function GET(request: Request) {
     }
 
     if (category) {
-      query.categoryId = category;
+      // Ensure requested category belongs to the active program
+      const belongsToProgram = programCategoryIds.some(
+        (id) => String(id) === String(category)
+      );
+      query.categoryId = belongsToProgram ? category : { $in: [] };
+    } else if (activeProgramId) {
+      query.categoryId = { $in: programCategoryIds };
     }
 
     if (level) {
@@ -39,16 +63,16 @@ export async function GET(request: Request) {
 
     const courses = await Course.find(query)
       .select("title slug description level timeLimitMinutes passingScorePercentage thumbnail categoryId subcategoryName status isFreeAccess freeQuestionLimit createdAt questions._id")
-      .populate("categoryId", "name slug icon")
+      .populate("categoryId", "name slug icon programId")
       .sort({ createdAt: -1 })
       .lean();
-
-    const categories = await Category.find({ isActive: true }).sort({ order: 1, name: 1 }).lean();
 
     return NextResponse.json({
       success: true,
       courses,
       categories,
+      programs,
+      activeProgramId,
     });
   } catch (error: any) {
     console.error("Error in /api/user/courses:", error);
